@@ -8,6 +8,7 @@
 
   const FULL_PULL_PX = 110;         // на малому екрані повний натяг не коротший за цей рух пальця
   const MAX_PIXELS = 8.3e6;         // на 4K і 5K малюємо не більше за 3840×2160, щоб не втрачати плавність
+  const PORTRAIT_SHIFT = 280;       // у вузькому екрані будівля стоїть ближче, тож і виглядає більшою
   const LOW_SCREEN = 520;           // нижче за цю висоту (телефон боком) кадр підганяється під будівлю
   const COLORS = {
     glass: { fill: '#9fd3dd', shard: '#d9f1f4' },
@@ -49,7 +50,7 @@
 
   function startLevel(i) {
     levelIndex = i;
-    sim = createSim(LEVELS[i]);
+    sim = createSim(LEVELS[i], isPortrait() ? PORTRAIT_SHIFT : 0);
     selected = Object.keys(sim.ammo)[0];
     shards = []; puffs = []; flashes = []; trail = [];
     shake = 0; lastDamage = -1;
@@ -259,19 +260,31 @@
 
   // Горизонтально видно весь світ. Вертикально екран вузький, тому кадр підганяється
   // під рогатку й будівлю, а поки снаряд летить — наближається до будівлі.
+  const isPortrait = () => view.w <= view.h * 1.1;
+
+  function lowScreenFrame(margin) {
+    const { w, h } = view, { top, right: edge } = sim.bounds;
+    const left = 78, right = edge + 45, floor = h - 62;
+    const scale = Math.min(w / (right - left), (floor - margin) / (WORLD.ground - Math.min(top, 420)));
+    const y = floor - WORLD.ground * scale, spare = (w - (right - left) * scale) / 2;
+    let x = spare - left * scale;
+    const buttons = $('openMenu').getBoundingClientRect();
+    const under = x + (edge + 10) * scale - buttons.left;
+    if (y + top * scale < buttons.bottom + 6 && under > 0) {
+      if (under > spare) return null;
+      x -= under;
+    }
+    return { scale, x, y };
+  }
+
   function cameraTarget() {
     const { w, h } = view;
-    if (w > h * 1.1 && h < LOW_SCREEN) {
-      const left = 78, right = sim.bounds.right + 45, floor = h - 62, top = Math.min(sim.bounds.top, 420);
-      const scale = Math.min(w / (right - left), (floor - 24) / (WORLD.ground - top));
-      const y = floor - WORLD.ground * scale;
-      let x = (w - (right + left) * scale) / 2;
-      // Висока будівля не має ховатися під кнопками в правому куті
-      const under = x + (sim.bounds.right + 10) * scale - $('openMenu').getBoundingClientRect().left;
-      if (y + sim.bounds.top * scale < 64 && under > 0) x -= Math.min(under, Math.max(0, x + left * scale));
-      return { scale, x, y };
+    if (!isPortrait() && h < LOW_SCREEN) {
+      // Висока будівля не має ховатися під кнопками в правому куті: спершу кадр зсувається вліво,
+      // а якщо місця бракує — зменшується так, щоб дах був нижче за кнопки
+      return lowScreenFrame(24) || lowScreenFrame(66);
     }
-    if (w > h * 1.1) {
+    if (!isPortrait()) {
       const scale = Math.min(w / WORLD.w, h / WORLD.h);
       return { scale, x: (w - WORLD.w * scale) / 2, y: (h - WORLD.h * scale) / 2 };
     }

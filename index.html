@@ -89,6 +89,8 @@
   #start { width: 25rem; }
   #start button { min-width: 11rem; min-height: 3.25rem; font-size: 1.2rem; }
   #start small { display: block; margin-top: .75rem; font-size: .88rem; font-weight: 500; }
+  .rotate { display: none !important; }
+  @media (orientation: portrait) and (max-width: 600px) { .rotate { display: block !important; } }
   #result { position: fixed; inset: 16% 0 auto; margin: 0 auto; z-index: 1; }
   .actions { display: flex; gap: .6rem; justify-content: center; flex-wrap: wrap; }
   .actions .quiet { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
@@ -118,12 +120,11 @@
     #levels { margin: .6rem auto; }
     #result { top: 6%; }
     #resultStars { font-size: 2rem; }
-    #hint { top: calc(var(--edge-t) + .2rem); }
+    #hint { top: calc(var(--edge-t) + 3.3rem); left: var(--edge-l); transform: none; max-width: 48vw; padding: .25rem .8rem; text-align: left; }
     #tray button { width: 4rem; height: 3rem; padding: 0; }
     #tray canvas { width: 2.7rem; height: 2.7rem; }
     #tray span { display: none; }
   }
-  @media (max-height: 520px) and (max-width: 760px) { #hint { top: calc(var(--edge-t) + 3.4rem); } }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
@@ -153,6 +154,7 @@
     <p>П'ять будівель, кожна більша й міцніша. Спершу кулі, потім гранати, далі ракети.</p>
     <button id="play" type="button" autofocus>Грати</button>
     <small>Гра зі звуком</small>
+    <small class="rotate">Поверни телефон боком, і будівлі стануть більшими</small>
   </dialog>
 
   <dialog id="result" aria-labelledby="resultTitle">
@@ -171,10 +173,10 @@
     <div class="actions"><button id="closeMenu" class="quiet" type="button">Закрити</button></div>
   </dialog>
 
-  <script src="vendor/matter.min.js?v=2"></script>
-  <script src="sim.js?v=2"></script>
-  <script src="levels.js?v=2"></script>
-  <script src="sound.js?v=2"></script>
-  <script src="game.js?v=2"></script>
+  <script src="vendor/matter.min.js?v=3"></script>
+  <script src="sim.js?v=3"></script>
+  <script src="levels.js?v=3"></script>
+  <script src="sound.js?v=3"></script>
+  <script src="game.js?v=3"></script>
 </body>
 </html>

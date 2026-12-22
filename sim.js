@@ -78,7 +78,8 @@
     return points;
   }
 
-  function createSim(level) {
+  // shift — на скільки px присунути будівлю до рогатки (вертикальний телефон)
+  function createSim(level, shift = 0) {
     const engine = Engine.create({ positionIterations: 10, velocityIterations: 8 });
     engine.gravity.y = 1;
     engine.gravity.scale = GRAVITY;
@@ -99,6 +100,7 @@
 
     level.build((kind, x, y, w, h) => {
       const m = MATERIALS[kind];
+      x -= shift;
       const body = Bodies.rectangle(x, y, w, h, {
         density: m.density, friction: 0.7, frictionStatic: 1.2, restitution: 0.02, slop: 0.03,
       });

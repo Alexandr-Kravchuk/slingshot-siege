@@ -29,9 +29,10 @@ test('зброя з\'являється по черзі: кулі, гранат�
   assert.ok(!LEVELS[1].ammo.rocket);
 });
 
-for (const level of LEVELS) {
-  test(`${level.name}: будівля стоїть сама і поміщається у світ`, () => {
-    const sim = S.createSim(level);
+for (const level of LEVELS) for (const shift of [0, 280]) {
+  test(`${level.name}, зсув ${shift}: будівля стоїть сама і поміщається у світ`, () => {
+    const sim = S.createSim(level, shift);
+    assert.ok(sim.bounds.left > S.SLING.x + 200);
     run(sim, () => false, 600);
     assert.equal(sim.damage, 0);
     assert.equal(sim.phase, 'ready');
