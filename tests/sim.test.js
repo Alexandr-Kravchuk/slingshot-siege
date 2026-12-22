@@ -8,6 +8,26 @@ require('../levels.js');
 
 const { SlingSim: S, SLING_LEVELS: LEVELS } = globalThis;
 const run = (sim, until, max = 1500) => { for (let i = 0; i < max && !until(); i++) sim.step(); };
+const range = (level, ammo) => ({ ...level, ammo: { bullet: 0, grenade: 0, rocket: 0, ...ammo } });
+const EMPTY = { id: 'empty', goal: 1, par: 1, sink: 60, build: add => add('stone', 5000, 750, 60, 60) };
+const pane = x => ({ id: 'pane', goal: 1, par: 1, sink: 60, build: add => add('glass', x, 580, 18, 400) });
+
+test('п\'ять рівнів, кожна будівля більша й міцніша за попередню', () => {
+  assert.equal(LEVELS.length, 5);
+  const sims = LEVELS.map(S.createSim);
+  for (let i = 1; i < sims.length; i++) {
+    assert.ok(sims[i].size > sims[i - 1].size * 1.1, `розмір ${LEVELS[i].name}: ${sims[i].size} проти ${sims[i - 1].size}`);
+    assert.ok(sims[i].strength > sims[i - 1].strength * 1.3, `міцність ${LEVELS[i].name}: ${sims[i].strength} проти ${sims[i - 1].strength}`);
+  }
+});
+
+test('зброя з\'являється по черзі: кулі, гранати, ракети', () => {
+  const order = [...new Set(LEVELS.flatMap(l => Object.keys(l.ammo)))];
+  assert.deepEqual(order, ['bullet', 'grenade', 'rocket']);
+  assert.deepEqual(Object.keys(S.WEAPONS), order);
+  assert.deepEqual(Object.keys(LEVELS[0].ammo), ['bullet']);
+  assert.ok(!LEVELS[1].ammo.rocket);
+});
 
 for (const level of LEVELS) {
   test(`${level.name}: будівля стоїть сама і поміщається у світ`, () => {
@@ -20,49 +40,82 @@ for (const level of LEVELS) {
   });
 }
 
-test('політ збігається з пунктиром', () => {
-  const sim = S.createSim(LEVELS[0]);
-  const p = S.clampPull(-140, 60);
-  const path = S.flightPath('stone', p, 40);
-  sim.fire('stone', p);
-  for (const point of path) {
-    sim.step();
-    const { x, y } = sim.balls[0].body.position;
-    assert.ok(Math.hypot(x - point.x, y - point.y) < 0.5);
-  }
+for (const kind of Object.keys(S.WEAPONS)) {
+  test(`${kind}: політ збігається з пунктиром`, () => {
+    const sim = S.createSim(range(EMPTY, { [kind]: 1 }));
+    const p = S.clampPull(-140, 60), path = S.flightPath(kind, p, 120);
+    sim.fire(kind, p);
+    for (const point of path) {
+      sim.step();
+      const { x, y } = sim.balls[0].body.position;
+      assert.ok(Math.hypot(x - point.x, y - point.y) < 1, `${x},${y} проти ${point.x},${point.y}`);
+    }
+  });
+
+  test(`${kind}: не проскакує крізь найтонший блок`, () => {
+    for (let x = 800; x < 824; x += 2) {
+      const sim = S.createSim(range(pane(x), { [kind]: 1 }));
+      sim.fire(kind, S.clampPull(-150, 0));
+      run(sim, () => sim.blocks[0].hp < sim.blocks[0].maxHp, 200);
+      assert.ok(sim.blocks[0].hp < sim.blocks[0].maxHp, `скло на x=${x}`);
+    }
+  });
+}
+
+test('куля пробиває скло і летить далі', () => {
+  const sim = S.createSim(range(pane(800), { bullet: 1 }));
+  sim.fire('bullet', S.clampPull(-150, 0));
+  run(sim, () => sim.balls[0].body.position.x > 900, 200);
+  assert.ok(sim.blocks[0].broken);
+  assert.ok(sim.balls[0].body.position.x > 900);
+});
+
+test('граната: вибух від торкання або сама після удару', () => {
+  const tapped = S.createSim(LEVELS[1]);
+  tapped.fire('grenade', S.clampPull(-140, 60));
+  run(tapped, () => false, 20);
+  assert.equal(tapped.act(), true);
+  assert.equal(tapped.balls.length, 0);
+  assert.equal(tapped.act(), false);
+
+  const left = S.createSim(LEVELS[1]);
+  left.fire('grenade', S.clampPull(-148, 20));
+  run(left, () => left.balls.length === 0);
+  assert.ok(left.drain().some(e => e.type === 'boom' && e.by === 'grenade'));
+  assert.ok(left.damage > 0);
+});
+
+test('ракета розганяється, вибухає від удару і сильніша за гранату', () => {
+  const sim = S.createSim(LEVELS[3]);
+  sim.fire('rocket', S.clampPull(-148, 40));
+  const speed = () => sim.balls[0].body.speed;
+  sim.step();
+  const slow = speed();
+  run(sim, () => false, 50);
+  assert.ok(speed() > slow * 1.4);
+  assert.equal(sim.act(), false);
+  run(sim, () => sim.balls.length === 0);
+  assert.ok(sim.drain().some(e => e.type === 'boom' && e.by === 'rocket'));
+  assert.ok(S.WEAPONS.rocket.blast.power > S.WEAPONS.grenade.blast.power);
 });
 
 test('промахи всіма снарядами — програш', () => {
-  const sim = S.createSim(LEVELS[0]);
-  while (sim.shotsLeft()) {
-    sim.fire('stone', S.clampPull(-30, 0));
-    run(sim, () => sim.phase !== 'flying');
+  for (const level of LEVELS) {
+    const sim = S.createSim(level);
+    run(sim, () => {
+      const kind = Object.keys(sim.ammo).find(k => sim.ammo[k]);
+      if (sim.phase === 'ready' && kind) sim.fire(kind, S.clampPull(40, 0));
+      return sim.phase === 'over';
+    }, 30000);
+    assert.equal(sim.phase, 'over', level.name);
+    assert.equal(sim.won, false);
+    assert.equal(sim.stars, 0);
   }
-  assert.equal(sim.phase, 'over');
-  assert.equal(sim.won, false);
-  assert.equal(sim.stars, 0);
-});
-
-test('трійка ділиться один раз і лише в польоті', () => {
-  const sim = S.createSim(LEVELS.find(l => l.ammo.triple));
-  sim.fire('triple', S.clampPull(-140, 60));
-  run(sim, () => false, 20);
-  assert.equal(sim.act(), true);
-  assert.equal(sim.balls.length, 3);
-  assert.equal(sim.act(), false);
-});
-
-test('бомба вибухає після удару навіть без торкання', () => {
-  const sim = S.createSim(LEVELS.find(l => l.ammo.bomb));
-  sim.fire('bomb', S.clampPull(-148, 20));
-  run(sim, () => sim.balls.length === 0);
-  assert.ok(sim.drain().some(e => e.type === 'boom'));
-  assert.ok(sim.damage > 0);
 });
 
 test('не можна стріляти без снарядів або під час польоту', () => {
   const sim = S.createSim(LEVELS[0]);
-  assert.equal(sim.fire('bomb', S.clampPull(-140, 0)), false);
-  assert.equal(sim.fire('stone', S.clampPull(-140, 0)), true);
-  assert.equal(sim.fire('stone', S.clampPull(-140, 0)), false);
+  assert.equal(sim.fire('rocket', S.clampPull(-140, 0)), false);
+  assert.equal(sim.fire('bullet', S.clampPull(-140, 0)), true);
+  assert.equal(sim.fire('bullet', S.clampPull(-140, 0)), false);
 });

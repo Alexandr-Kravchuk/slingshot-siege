@@ -1,20 +1,24 @@
 // Усі звуки синтезуються через Web Audio, без аудіофайлів.
+// Гра задумана зі звуком: він увімкнений на кожному запуску, а unlock() викликається на кожну дію
+// гравця, бо браузер вмикає (і після згортання вкладки знову дозволяє) звук лише так.
 (root => {
   'use strict';
 
   const MIN_GAP = 45;               // мс між однаковими звуками, щоб обвал не перетворився на шум
   const lastPlayed = {};
-  let ctx = null, out = null, noiseBuffer = null, muted = false;
+  const VOLUME = 0.8;
+  let ctx = null, out = null, noiseBuffer = null, muted = false, engine = null;
 
-  // Браузер дозволяє звук лише після дії гравця, тому контекст створюється з обробника натискання
   function unlock() {
     if (!ctx) {
+      // Без цього перемикач «без звуку» на iPhone глушить Web Audio
+      if (root.navigator.audioSession) root.navigator.audioSession.type = 'playback';
       const Ctx = root.AudioContext || root.webkitAudioContext;
       if (!Ctx) return;
       ctx = new Ctx();
       const limiter = ctx.createDynamicsCompressor();
       out = ctx.createGain();
-      out.gain.value = muted ? 0 : 0.6;
+      out.gain.value = muted ? 0 : VOLUME;
       out.connect(limiter).connect(ctx.destination);
       noiseBuffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const data = noiseBuffer.getChannelData(0);
@@ -55,10 +59,24 @@
 
   const SOUNDS = {
     stretch: pull => tone(90 + pull * 130, 100 + pull * 150, 0.05, { type: 'triangle', gain: 0.14 }),
-    fire() { tone(330, 85, 0.22, { type: 'triangle', gain: 0.45 }); noise(0.25, { type: 'bandpass', from: 900, to: 2600, gain: 0.25 }); },
-    split() { tone(520, 1100, 0.12, { type: 'square', gain: 0.1 }); },
-    hit(kind, impulse) {
+    start() { [262, 392, 523].forEach((f, i) => tone(f, f, 0.2, { type: 'triangle', gain: 0.25, delay: i * 0.08 })); },
+    fire(kind) {
+      tone(330, 85, 0.2, { type: 'triangle', gain: 0.4 });          // тятива
+      if (kind === 'bullet') {
+        noise(0.12, { type: 'highpass', from: 1800, gain: 0.55 });
+        tone(900, 160, 0.09, { type: 'square', gain: 0.22 });
+      } else if (kind === 'grenade') {
+        noise(0.3, { type: 'bandpass', from: 700, to: 2000, gain: 0.3 });
+        tone(1900, 1500, 0.07, { gain: 0.16, delay: 0.05 });          // чека
+      } else {
+        startEngine();
+      }
+    },
+    hit(kind, impulse, by) {
       const gain = Math.min(0.55, 0.05 + impulse / 90);
+      if (by === 'bullet' && kind !== 'glass' && kind !== 'ground') tone(vary(2600), 900, 0.16, { gain: 0.16 });   // рикошет
+      if (by === 'grenade') return tone(vary(1250), 800, 0.1, { type: 'triangle', gain: Math.min(0.35, gain * 1.2) });
+      if (kind === 'steel') tone(vary(420), 300, 0.22, { type: 'triangle', gain: gain * 0.5 });
       if (kind === 'glass') return tone(vary(2300), 1700, 0.09, { gain: gain * 0.4 });
       if (kind === 'wood') return noise(0.1, { type: 'bandpass', from: vary(520), q: 4, gain: gain * 1.6 });
       noise(0.16, { from: vary(420), to: 110, gain: gain * 1.4 });
@@ -73,13 +91,42 @@
         noise(0.4, { from: vary(900), to: 120, gain: 0.6 });
       }
     },
-    boom() {
-      noise(0.95, { from: 1400, to: 45, gain: 1.1 });
-      tone(120, 32, 0.7, { gain: 0.9 });
+    boom(by) {
+      const big = by === 'rocket' ? 1.35 : 1;
+      if (by === 'rocket') stopEngine();
+      noise(0.95 * big, { from: 1700, to: 45, gain: 1.1 });
+      noise(0.22, { type: 'bandpass', from: 900, to: 260, gain: 0.8 });   // чутно й на динаміку телефона
+      tone(130, 30, 0.7 * big, { gain: 0.9 });
+      if (big > 1) noise(1.6, { from: 420, to: 40, gain: 0.6, delay: 0.18 });
     },
     win() { [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.32, { type: 'triangle', gain: 0.28, delay: i * 0.11 })); },
     lose() { [392, 330, 262].forEach((f, i) => tone(f, f * 0.97, 0.36, { type: 'triangle', gain: 0.24, delay: i * 0.17 })); },
   };
+
+  // Двигун ракети гуде, доки вона летить; stopEngine() глушить його при вибуху й перезапуску рівня
+  function startEngine() {
+    stopEngine();
+    const at = ctx.currentTime, src = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
+    src.buffer = noiseBuffer; src.loop = true;
+    filter.type = 'bandpass'; filter.Q.value = 0.7;
+    filter.frequency.setValueAtTime(350, at);
+    filter.frequency.exponentialRampToValueAtTime(1500, at + 0.8);
+    gain.gain.setValueAtTime(0.05, at);
+    gain.gain.exponentialRampToValueAtTime(0.75, at + 0.18);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 2.4);
+    src.connect(filter).connect(gain).connect(out);
+    src.start(at); src.stop(at + 2.5);
+    engine = { src, gain };
+  }
+
+  function stopEngine() {
+    if (!engine) return;
+    const { src, gain } = engine, at = ctx.currentTime;
+    engine = null;
+    gain.gain.cancelScheduledValues(at);
+    gain.gain.setTargetAtTime(0, at, 0.02);
+    src.stop(at + 0.15);
+  }
 
   function play(name, ...args) {
     if (!ctx || muted) return;
@@ -91,8 +138,8 @@
 
   function setMuted(value) {
     muted = value;
-    if (out) out.gain.value = muted ? 0 : 0.6;
+    if (out) out.gain.value = muted ? 0 : VOLUME;
   }
 
-  root.SlingSound = { unlock, play, setMuted };
+  root.SlingSound = { unlock, play, setMuted, stopEngine };
 })(globalThis);

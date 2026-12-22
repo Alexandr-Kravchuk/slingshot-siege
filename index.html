@@ -3,8 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Стріляй з рогатки й розвалюй будівлі: шість рівнів, чотири снаряди.">
+<meta name="description" content="Стріляй з рогатки кулями, гранатами й ракетами та розвалюй будівлі: п'ять рівнів, кожен важчий за попередній.">
 <meta name="theme-color" content="#f6c98d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Рогатка">
 <title>Рогатка проти будівлі</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 30V18L7 5M16 18l9-13' stroke='%236b4327' stroke-width='5' stroke-linecap='round' stroke-linejoin='round' fill='none'/><circle cx='16' cy='7' r='5' fill='%232b2233'/></svg>">
 <style>
@@ -18,10 +20,12 @@
     --edge-l: max(14px, env(safe-area-inset-left));
     --edge-r: max(14px, env(safe-area-inset-right));
   }
+  /* Увесь інтерфейс у rem: на телефоні 16px, на великих моніторах росте разом з екраном */
+  html { font-size: clamp(16px, .7vw + .7vh, 32px); }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #5a4250; overscroll-behavior: none; }
   body {
-    font: 600 16px/1.3 ui-rounded, "SF Pro Rounded", "Avenir Next", "Segoe UI", system-ui, sans-serif; color: var(--ink);
+    font: 600 1rem/1.3 ui-rounded, "SF Pro Rounded", "Avenir Next", "Segoe UI", system-ui, sans-serif; color: var(--ink);
     -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
   }
   canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
@@ -29,85 +33,97 @@
 
   button {
     font: inherit; color: var(--paper); background: var(--ink); touch-action: manipulation;
-    border: 0; border-radius: 12px; padding: 0 18px; min-height: 44px; cursor: pointer;
+    border: 0; border-radius: .75rem; padding: 0 1.15rem; min-height: 2.75rem; cursor: pointer;
   }
   button:hover { background: #46384f; }
   :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
   .hud {
     position: fixed; top: var(--edge-t); left: var(--edge-l); right: var(--edge-r);
-    display: flex; align-items: center; justify-content: space-between; gap: 12px; pointer-events: none;
+    display: flex; align-items: center; justify-content: space-between; gap: .75rem; pointer-events: none;
   }
   .status { min-width: 0; }
-  #levelName { white-space: nowrap; }
-  .damage { display: flex; align-items: center; gap: 10px; margin-top: 2px; }
-  .bar { position: relative; width: clamp(110px, 26vw, 260px); height: 14px; border: 2px solid var(--ink); border-radius: 8px; background: rgb(255 244 226 / .6); overflow: hidden; }
+  #levelName { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .damage { display: flex; align-items: center; gap: .6rem; margin-top: .15rem; }
+  .bar { position: relative; width: clamp(6.5rem, 26vw, 16rem); height: .9rem; border: 2px solid var(--ink); border-radius: .5rem; background: rgb(255 244 226 / .6); overflow: hidden; }
   .bar b { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--accent); transition: width .25s ease-out; }
   .bar span { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink); }
   #percent { min-width: 4ch; font-variant-numeric: tabular-nums; }
-  .tools { display: flex; gap: 8px; pointer-events: auto; }
-  .tools button { width: 44px; padding: 0; display: grid; place-items: center; }
-  .tools svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .tools { display: flex; gap: .5rem; pointer-events: auto; }
+  .tools button { width: 2.75rem; padding: 0; display: grid; place-items: center; }
+  .tools svg { width: 1.4rem; height: 1.4rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
   #mute[aria-pressed="true"] .waves, #mute[aria-pressed="false"] .cross { display: none; }
 
   #tray {
     position: fixed; left: 50%; bottom: var(--edge-b); transform: translateX(-50%);
-    display: flex; gap: 8px;
+    display: flex; gap: .6rem;
   }
   #tray button {
-    position: relative; width: 60px; min-height: 48px; height: 48px; padding: 0;
-    background: rgb(255 244 226 / .16); border: 2px solid transparent; border-radius: 14px;
+    position: relative; width: 5rem; min-height: 3rem; padding: .1rem 0 .3rem;
+    background: rgb(255 244 226 / .16); border: 2px solid transparent; border-radius: .9rem;
   }
   #tray button:hover { background: rgb(255 244 226 / .28); }
   #tray button[aria-pressed="true"] { border-color: var(--paper); background: rgb(255 244 226 / .34); }
   #tray button:disabled { opacity: .35; cursor: default; }
-  #tray canvas { display: block; width: 44px; height: 44px; margin: 0 auto; }
+  #tray canvas { display: block; width: 3rem; height: 3rem; margin: 0 auto; }
+  #tray span { display: block; font-size: .8rem; line-height: 1.1; }
   #tray i {
-    position: absolute; right: -5px; top: -7px; min-width: 21px; height: 21px; padding: 0 5px; border-radius: 11px;
-    background: var(--paper); color: var(--ink); font-size: 13px; font-style: normal; font-weight: 700; line-height: 21px; text-align: center;
+    position: absolute; right: -.3rem; top: -.45rem; min-width: 1.35rem; height: 1.35rem; padding: 0 .3rem; border-radius: .7rem;
+    background: var(--paper); color: var(--ink); font-size: .82rem; font-style: normal; font-weight: 700; line-height: 1.35rem; text-align: center;
   }
 
   #hint {
-    position: fixed; left: 50%; top: calc(var(--edge-t) + 66px); transform: translateX(-50%);
-    width: max-content; max-width: calc(100% - 32px); padding: 6px 14px; border-radius: 12px; text-align: center;
+    position: fixed; left: 50%; top: calc(var(--edge-t) + 4.1rem); transform: translateX(-50%);
+    width: max-content; max-width: calc(100% - 2rem); padding: .4rem .9rem; border-radius: .75rem; text-align: center;
     background: var(--paper); pointer-events: none; transition: opacity .25s;
   }
   #hint.off { opacity: 0; }
 
   dialog {
-    border: 0; border-radius: 20px; padding: 24px; color: var(--ink); background: var(--paper);
-    box-shadow: 0 14px 40px rgb(43 34 51 / .35); text-align: center; max-width: calc(100vw - 28px);
+    border: 0; border-radius: 1.25rem; padding: 1.5rem; color: var(--ink); background: var(--paper);
+    box-shadow: 0 .9rem 2.5rem rgb(43 34 51 / .35); text-align: center; max-width: calc(100vw - 1.75rem);
   }
   dialog::backdrop { background: rgb(43 34 51 / .45); }
-  dialog h1, dialog h2 { margin: 0; font-size: 26px; line-height: 1.15; }
-  dialog p { margin: 6px 0 16px; font-weight: 500; }
+  dialog h1, dialog h2 { margin: 0; font-size: 1.65rem; line-height: 1.15; }
+  dialog p { margin: .4rem 0 1rem; font-weight: 500; }
+  #start { width: 25rem; }
+  #start button { min-width: 11rem; min-height: 3.25rem; font-size: 1.2rem; }
+  #start small { display: block; margin-top: .75rem; font-size: .88rem; font-weight: 500; }
   #result { position: fixed; inset: 16% 0 auto; margin: 0 auto; z-index: 1; }
-  .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .actions { display: flex; gap: .6rem; justify-content: center; flex-wrap: wrap; }
   .actions .quiet { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
   .actions .quiet:hover { background: rgb(43 34 51 / .08); }
 
-  .stars { color: rgb(43 34 51 / .2); letter-spacing: 2px; }
+  .stars { color: rgb(43 34 51 / .2); letter-spacing: .12em; }
   .stars b { color: var(--gold); font-weight: inherit; }
-  #resultStars { font-size: 44px; line-height: 1.1; }
+  #resultStars { font-size: 2.75rem; line-height: 1.1; }
   #resultStars b { display: inline-block; animation: pop .4s ease-out backwards; }
   #resultStars b:nth-child(2) { animation-delay: .15s; }
   #resultStars b:nth-child(3) { animation-delay: .3s; }
   @keyframes pop { from { transform: scale(0); } 70% { transform: scale(1.25); } }
 
-  #menu { max-height: calc(100dvh - 24px); overflow: auto; }
-  #levels { display: grid; grid-template-columns: repeat(3, minmax(0, 150px)); gap: 10px; margin: 16px 0; }
-  #levels button { min-height: 84px; padding: 10px 6px; line-height: 1.2; overflow-wrap: anywhere; }
+  #menu { max-height: calc(100dvh - 1.5rem); overflow: auto; }
+  #levels { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; margin: 1rem auto; max-width: 30rem; }
+  #levels button { width: 9.2rem; min-height: 5.2rem; padding: .6rem .3rem; line-height: 1.2; }
   #levels button[aria-current="true"] { background: var(--accent); }
   #levels button:disabled { background: rgb(43 34 51 / .14); color: rgb(43 34 51 / .62); cursor: default; }
-  #levels .stars { display: block; margin-top: 4px; font-size: 19px; color: rgb(255 244 226 / .35); }
-  @media (max-width: 480px) { #levels { grid-template-columns: repeat(2, minmax(0, 150px)); } }
-  @media (max-height: 460px) {
-    dialog { padding: 16px 22px; }
-    #levels button { min-height: 66px; padding: 6px; }
-    #levels { margin: 10px 0; }
-    #result { top: 8%; }
-    #resultStars { font-size: 32px; }
+  #levels .stars { display: block; margin-top: .25rem; font-size: 1.2rem; color: rgb(255 244 226 / .35); }
+  #levels .locked { display: block; margin-top: .25rem; font-size: .88rem; }
+  @media (max-width: 480px) { #levels button { width: calc(50% - .3rem); } }
+
+  /* Телефон боком: місця по висоті мало */
+  @media (max-height: 520px) {
+    dialog { padding: 1rem 1.4rem; }
+    #levels button { min-height: 4rem; padding: .3rem; }
+    #levels { margin: .6rem auto; }
+    #result { top: 6%; }
+    #resultStars { font-size: 2rem; }
+    #hint { top: calc(var(--edge-t) + .2rem); }
+    #tray button { width: 4rem; height: 3rem; padding: 0; }
+    #tray canvas { width: 2.7rem; height: 2.7rem; }
+    #tray span { display: none; }
   }
+  @media (max-height: 520px) and (max-width: 760px) { #hint { top: calc(var(--edge-t) + 3.4rem); } }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
@@ -130,7 +146,14 @@
   </div>
 
   <div id="hint" role="status"></div>
-  <div id="tray" role="group" aria-label="Снаряди"></div>
+  <div id="tray" role="group" aria-label="Зброя"></div>
+
+  <dialog id="start" aria-labelledby="startTitle">
+    <h1 id="startTitle">Рогатка проти будівлі</h1>
+    <p>П'ять будівель, кожна більша й міцніша. Спершу кулі, потім гранати, далі ракети.</p>
+    <button id="play" type="button" autofocus>Грати</button>
+    <small>Гра зі звуком</small>
+  </dialog>
 
   <dialog id="result" aria-labelledby="resultTitle">
     <div id="resultStars" class="stars" role="img"></div>
@@ -148,10 +171,10 @@
     <div class="actions"><button id="closeMenu" class="quiet" type="button">Закрити</button></div>
   </dialog>
 
-  <script src="vendor/matter.min.js"></script>
-  <script src="sim.js"></script>
-  <script src="levels.js"></script>
-  <script src="sound.js"></script>
-  <script src="game.js"></script>
+  <script src="vendor/matter.min.js?v=2"></script>
+  <script src="sim.js?v=2"></script>
+  <script src="levels.js?v=2"></script>
+  <script src="sound.js?v=2"></script>
+  <script src="game.js?v=2"></script>
 </body>
 </html>
