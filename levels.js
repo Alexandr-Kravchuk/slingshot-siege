@@ -26,6 +26,89 @@
     for (let i = 0; i < rows; i++) add(kind, cx, base - height * (i + 0.5), width - i * shrink, height);
   }
 
+  // Ярус башти: дві стіни, заповнення між ними й карниз зверху. Повертає рівень наступного ярусу.
+  function tier(add, { x, base, w, h, wall, kind, fill, fillKind = kind, cornice, ledge = 14, overhang = 8 }) {
+    add(kind, x - (w - wall) / 2, base - h / 2, wall, h, { look: { type: 'wall', colors: cornice.wall } });
+    add(kind, x + (w - wall) / 2, base - h / 2, wall, h, { look: { type: 'wall', colors: cornice.wall } });
+    add(fillKind, x, base - h / 2 + 1, w - wall * 2 - 4, h - 2, { look: fill });
+    add('slab', x, base - h - ledge / 2, w + overhang * 2, ledge, { look: { type: 'cornice', colors: cornice.top } });
+    return base - h - ledge;
+  }
+
+  // Собор Василя Блаженного: галерея з арками, чотири башти з різними банями і шатро посередині
+  function buildCathedral(add) {
+    const cx = 1215, RED = '#c8482f', CREAM = '#f3e3c3', GREEN = '#3f8f63';
+    const cornice = { wall: [RED, CREAM], top: [CREAM, GREEN] };
+    const window = { type: 'arch', colors: [RED, CREAM] };
+
+    const bays = 5, bay = 114, pillar = 34, height = 96;
+    for (let i = 0; i <= bays; i++) {
+      add('masonry', cx + (i - bays / 2) * bay, GROUND - height / 2, pillar, height, { look: { type: 'wall', colors: [RED, CREAM] } });
+    }
+    for (let i = 0; i < bays; i++) {
+      add('brick', cx + (i - 2) * bay, GROUND - height / 2 + 1, bay - pillar - 4, height - 2, { look: { type: 'arch', colors: ['#d9603f', CREAM] } });
+    }
+    add('slab', cx, GROUND - height - 11, bays * bay + pillar + 16, 22, { look: { type: 'cornice', colors: [CREAM, GREEN] } });
+    const roof = GROUND - height - 22;
+
+    const tower = (dx, w, h, tiers, dome) => {
+      let base = roof;
+      for (let i = 0; i < tiers; i++) base = tier(add, { x: cx + dx, base, w, h, wall: 26, kind: 'masonry', fill: window, fillKind: 'brick', cornice, overhang: 4 });
+      add('roof', cx + dx, base - dome.h / 2, dome.w, dome.h, { shape: 'dome', look: dome });
+    };
+    tower(-226, 100, 84, 2, { w: 118, h: 122, type: 'swirl', colors: ['#f1efe0', '#3b8f5c'] });
+    tower(-117, 88, 104, 1, { w: 100, h: 106, type: 'swirl', colors: ['#f4f6f8', '#3f86c6'] });
+    tower(117, 88, 104, 1, { w: 100, h: 106, type: 'scales', colors: ['#d8c53a', '#4f9a4a', '#e9da6a'] });
+    tower(226, 100, 84, 2, { w: 118, h: 122, type: 'scales', colors: ['#b9372b', '#3b8f5c', '#d8553f'] });
+
+    let base = roof;
+    for (let i = 0; i < 3; i++) base = tier(add, { x: cx, base, w: 124, h: 88, wall: 32, kind: 'masonry', fill: window, fillKind: 'brick', cornice, overhang: 4 });
+    add('masonry', cx, base - 74, 128, 148, { shape: 'tent', look: { type: 'scales', colors: ['#c8482f', '#dd6a44', '#c8482f', '#4f9a4a'] } });
+    add('roof', cx, base - 148 - 23, 44, 46, { shape: 'dome', look: { type: 'gold', colors: ['#f0b429'] } });
+  }
+
+  // Кремль: Спаська вежа з годинником і зіркою, ліворуч надбрамна башта, праворуч мур із зубцями
+  function buildKremlin(add) {
+    const RED = '#a93a2b', WHITE = '#f3efe6', GREEN = '#3f8f63';
+    const cornice = { wall: [RED, WHITE], top: [WHITE, WHITE] }, green = { wall: [RED, WHITE], top: [WHITE, GREEN] };
+    const slits = { type: 'rampart', colors: [RED, WHITE] };
+
+    // Мур складений з рядів, зубці стоять окремо
+    const rampart = (left, right, rows, h, merlons) => {
+      const w = right - left, half = w / 2;
+      for (let i = 0; i < rows; i++) {
+        for (const side of [-1, 1]) {
+          add('rampart', left + half + side * half / 2, GROUND - (i + 0.5) * h, half - 2, h, { look: i % 2 ? slits : { type: 'wall', colors: [RED, RED] } });
+        }
+      }
+      const top = GROUND - rows * h, step = w / merlons;
+      add('slab', left + half, top - 6, w, 12, { look: { type: 'cornice', colors: [WHITE, WHITE] } });
+      for (let i = 0; i < merlons; i++) add('brick', left + (i + 0.5) * step, top - 12 - 17, step * 0.62, 34, { look: { type: 'merlon', colors: [RED, WHITE] } });
+    };
+    rampart(826, 982, 3, 84, 4);
+    rampart(1322, 1556, 3, 76, 6);
+
+    const x = 1153, w = 306;
+    let base = GROUND;
+    for (let i = 0; i < 3; i++) {
+      const h = [120, 106, 90][i], bay = (w - 44) / 2;
+      for (const dx of [-bay, 0, bay]) add('rampart', x + dx, base - h / 2, 44, h, { look: { type: 'wall', colors: [RED, WHITE] } });
+      for (const dx of [-bay / 2, bay / 2]) {
+        const look = i === 1 ? slits : { type: 'arch', colors: [RED, WHITE] };
+        add(i === 1 ? 'rampart' : 'masonry', x + dx, base - h / 2 + 1, bay - 44 - 4, h - 2, { look });
+      }
+      add('slab', x, base - h - 8, w + 16, 16, { look: { type: 'cornice', colors: i === 2 ? green.top : cornice.top } });
+      base -= h + 16;
+    }
+    // Білі шпилі на кутах третього ярусу
+    for (const dx of [-133, 133]) add('roof', x + dx, base - 32, 30, 64, { shape: 'tent', look: { type: 'plain', colors: [WHITE] } });
+
+    base = tier(add, { x, base, w: 176, h: 108, wall: 30, kind: 'rampart', fill: { type: 'clock', colors: [RED, WHITE, '#17151c'] }, fillKind: 'masonry', cornice: green, overhang: 6 });
+    base = tier(add, { x, base, w: 132, h: 62, wall: 26, kind: 'masonry', fill: { type: 'bell', colors: [RED, WHITE] }, fillKind: 'brick', cornice: green, overhang: 6, ledge: 12 });
+    add('masonry', x, base - 54, 124, 108, { shape: 'tent', look: { type: 'scales', colors: ['#3f8f63', '#2f7a50', '#5aa877', '#d9c06a'] } });
+    add('glass', x, base - 108 - 19, 38, 38, { shape: 'star', look: { type: 'star', colors: ['#c8281e', '#f0b429'] } });
+  }
+
   // Кожна наступна будівля більша й міцніша за попередню; це перевіряє tests/sim.test.js.
   // Зброя додається по черзі: кулі, гранати, ракети.
   root.SLING_LEVELS = [
@@ -64,33 +147,16 @@
       },
     },
     {
-      id: 'fort', name: 'Фортеця', goal: 0.8, par: 4, sink: 140,
-      ammo: { bullet: 2, grenade: 2, rocket: 2 },
-      sky: ['#cfdde8', '#dcd5d8', '#e8bfa9'], land: '#474a55', hills: '#b7aeb6',
-      build(add) {
-        // Мур попереду закриває головну башту від прямого пострілу
-        for (let i = 0; i < 6; i++) add('stone', 850, GROUND - 28 - i * 56, 90, 56);
-        const cx = 1220;
-        let base = GROUND;
-        for (let i = 0; i < 4; i++) {
-          base = storey(add, { cx, base, bays: 3, bay: 130, height: 104, pillar: 40, wall: 'stone', fill: i % 2 ? 'glass' : 'wood' });
-        }
-        for (let i = 0; i < 5; i++) add('stone', cx - 196 + i * 98, base - 21, 48, 42);
-      },
+      id: 'cathedral', name: 'Собор', goal: 0.75, par: 5, sink: 140,
+      ammo: { bullet: 2, grenade: 2, rocket: 3 },
+      sky: ['#93aab3', '#cfcab2', '#f2cf90'], land: '#5b5a5e', hills: '#b3a98c',
+      build: buildCathedral,
     },
     {
-      id: 'skyscraper', name: 'Хмарочос', goal: 0.93, par: 4, sink: 140,
-      ammo: { bullet: 1, grenade: 2, rocket: 2 },
-      sky: ['#a9cfe0', '#d3dcdc', '#f1cdb0'], land: '#3f4a5a', hills: '#a8bcc4',
-      build(add) {
-        const cx = 1230;
-        let base = GROUND;
-        for (let i = 0; i < 7; i++) {
-          const fill = i === 5 ? ['glass', 'tnt', 'glass', 'glass'] : 'glass';
-          base = storey(add, { cx, base, bays: 4, bay: 112, height: 76, pillar: 28, wall: 'steel', slab: 18, fill });
-        }
-        roof(add, { cx, base, width: 220, rows: 1, shrink: 0, height: 36, kind: 'steel' });
-      },
+      id: 'kremlin', name: 'Кремль', goal: 0.72, par: 7, sink: 140,
+      ammo: { bullet: 2, grenade: 3, rocket: 5 },
+      sky: ['#a9bfda', '#cfdce9', '#eef0ee'], land: '#5f6066', hills: '#b4c0c9',
+      build: buildKremlin,
     },
   ];
 })(globalThis);

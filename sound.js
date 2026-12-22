@@ -76,7 +76,6 @@
       const gain = Math.min(0.55, 0.05 + impulse / 90);
       if (by === 'bullet' && kind !== 'glass' && kind !== 'ground') tone(vary(2600), 900, 0.16, { gain: 0.16 });   // рикошет
       if (by === 'grenade') return tone(vary(1250), 800, 0.1, { type: 'triangle', gain: Math.min(0.35, gain * 1.2) });
-      if (kind === 'steel') tone(vary(420), 300, 0.22, { type: 'triangle', gain: gain * 0.5 });
       if (kind === 'glass') return tone(vary(2300), 1700, 0.09, { gain: gain * 0.4 });
       if (kind === 'wood') return noise(0.1, { type: 'bandpass', from: vary(520), q: 4, gain: gain * 1.6 });
       noise(0.16, { from: vary(420), to: 110, gain: gain * 1.4 });

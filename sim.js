@@ -2,7 +2,7 @@
 (root => {
   'use strict';
 
-  const { Engine, Bodies, Body, Composite, Events } = root.Matter;
+  const { Engine, Bodies, Body, Composite, Events, Vertices } = root.Matter;
 
   const WORLD = { w: 1600, h: 900, ground: 780 };
   const STEP = 1000 / 120;          // фіксований крок фізики, мс
@@ -17,9 +17,17 @@
     brick: { hp: 34, density: 0.0011 },
     stone: { hp: 60, density: 0.0013, grip: 0.6 },
     slab:  { hp: 60, density: 0.0010 },
-    steel: { hp: 170, density: 0.0014, grip: 0.3 },
+    masonry: { hp: 80, density: 0.0012, grip: 0.6 },
+    rampart: { hp: 110, density: 0.0014, grip: 0.8 },
     roof:  { hp: 30, density: 0.0008 },
     tnt:   { hp: 7,  density: 0.0009 },
+  };
+  // Опуклі контури непрямокутних блоків у частках ширини й висоти. Малюнок (art.js) може мати
+  // увігнутий край, фізиці досить опуклого.
+  const SHAPES = {
+    dome: [[-0.3, 0.5], [-0.5, 0.1], [-0.36, -0.15], [-0.06, -0.5], [0.06, -0.5], [0.36, -0.15], [0.5, 0.1], [0.3, 0.5]],
+    tent: [[-0.5, 0.5], [-0.13, -0.5], [0.13, -0.5], [0.5, 0.5]],
+    star: [[-0.38, 0.5], [-0.5, -0.12], [0, -0.5], [0.5, -0.12], [0.38, 0.5]],
   };
   const HIT_THRESHOLD = 2.5;        // слабші дотики не шкодять
 
@@ -98,13 +106,22 @@
       isStatic: true, friction: 0.9,
     }));
 
-    level.build((kind, x, y, w, h) => {
+    level.build((kind, x, y, w, h, { shape = 'rect', look = null } = {}) => {
       const m = MATERIALS[kind];
       x -= shift;
-      const body = Bodies.rectangle(x, y, w, h, {
-        density: m.density, friction: 0.7, frictionStatic: 1.2, restitution: 0.02, slop: 0.03,
-      });
-      const block = { kind, w, h, body, hp: m.hp, maxHp: m.hp, home: { x, y }, down: false, broken: false };
+      const options = { density: m.density, friction: 0.7, frictionStatic: 1.2, restitution: 0.02, slop: 0.03 };
+      let body, offset = { x: 0, y: 0 };      // offset — центр мас відносно середини w × h
+      if (SHAPES[shape]) {
+        const outline = SHAPES[shape].map(([px, py]) => ({ x: px * w, y: py * h }));
+        offset = Vertices.centre(outline);
+        body = Bodies.fromVertices(x + offset.x, y + offset.y, [outline], options);
+      } else {
+        body = Bodies.rectangle(x, y, w, h, options);
+      }
+      const block = {
+        kind, shape, look, w, h, offset, body, hp: m.hp, maxHp: m.hp,
+        home: { x: body.position.x, y: body.position.y }, down: false, broken: false,
+      };
       body.plugin.block = block;
       blocks.push(block);
       Composite.add(engine.world, body);
@@ -113,9 +130,9 @@
     sim.size = totalArea;
     sim.strength = blocks.reduce((sum, b) => sum + b.maxHp, 0);
     sim.bounds = {
-      left: Math.min(...blocks.map(b => b.home.x - b.w / 2)),
-      right: Math.max(...blocks.map(b => b.home.x + b.w / 2)),
-      top: Math.min(...blocks.map(b => b.home.y - b.h / 2)),
+      left: Math.min(...blocks.map(b => b.body.bounds.min.x)),
+      right: Math.max(...blocks.map(b => b.body.bounds.max.x)),
+      top: Math.min(...blocks.map(b => b.body.bounds.min.y)),
     };
 
     Events.on(engine, 'collisionStart', ({ pairs }) => {
@@ -225,7 +242,7 @@
       block.broken = block.down = true;
       Composite.remove(engine.world, block.body);
       const { position: p, angle } = block.body, v = Body.getVelocity(block.body);
-      events.push({ type: 'break', kind: block.kind, x: p.x, y: p.y, w: block.w, h: block.h, angle, vx: v.x, vy: v.y });
+      events.push({ type: 'break', kind: block.kind, look: block.look, x: p.x, y: p.y, w: block.w, h: block.h, angle, vx: v.x, vy: v.y });
       if (block.kind === 'tnt') explode(p, TNT, 'tnt');
     }
 

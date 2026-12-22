@@ -4,7 +4,7 @@
 
   const { WORLD, STEP, SLING, WEAPONS, createSim, clampPull, flightPath } = SlingSim;
   const LEVELS = SLING_LEVELS;
-  const Sound = SlingSound;
+  const Sound = SlingSound, Art = SlingArt;
 
   const FULL_PULL_PX = 110;         // на малому екрані повний натяг не коротший за цей рух пальця
   const MAX_PIXELS = 8.3e6;         // на 4K і 5K малюємо не більше за 3840×2160, щоб не втрачати плавність
@@ -16,7 +16,8 @@
     brick: { fill: '#c4623f', shard: '#a84d2f' },
     stone: { fill: '#9a9aa6', shard: '#7d7d8a' },
     slab:  { fill: '#cbbfae', shard: '#a89c8b' },
-    steel: { fill: '#7d93a3', shard: '#5f7482' },
+    masonry: { fill: '#c8482f', shard: '#a83a26' },
+    rampart: { fill: '#a93a2b', shard: '#872c20' },
     roof:  { fill: '#6d4a63', shard: '#54374c' },
     tnt:   { fill: '#d23b2c', shard: '#f0a81c' },
   };
@@ -315,14 +316,14 @@
 
   const spread = n => (Math.random() - 0.5) * n;
 
-  function addShards({ kind, x, y, w, h, angle, vx, vy }) {
+  function addShards({ kind, look, x, y, w, h, angle, vx, vy }) {
     const cos = Math.cos(angle), sin = Math.sin(angle), count = Math.min(22, 6 + Math.round(w * h / 450));
     for (let i = 0; i < count; i++) {
       const dx = spread(w), dy = spread(h);
       shards.push({
         x: x + dx * cos - dy * sin, y: y + dx * sin + dy * cos,
         vx: vx * 0.5 + spread(7), vy: vy * 0.5 - Math.random() * 6,
-        a: Math.random() * 6, va: spread(0.4), size: 5 + Math.random() * 10, life: 1, color: COLORS[kind].shard,
+        a: Math.random() * 6, va: spread(0.4), size: 5 + Math.random() * 10, life: 1, color: look ? look.colors[i % look.colors.length] : COLORS[kind].shard,
       });
     }
     if (kind !== 'glass') for (let i = 0; i < 3; i++) addPuff(x + spread(w), y + spread(h), 16 + Math.random() * 16, '#e9d9c4');
@@ -421,7 +422,32 @@
     ctx.scale(scale, scale);
   }
 
-  function drawBlock({ kind, w, h, body, hp, maxHp, fuse }) {
+  // Тріщини з'являються, коли блок утратив помітну частину міцності
+  function drawCracks(w, h, wear) {
+    if (wear <= 0.15) return;
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = `rgb(43 34 51 / ${Math.min(0.85, 0.35 + wear * 0.5)})`;
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.5, -h * 0.2); ctx.lineTo(-w * 0.12, h * 0.05); ctx.lineTo(w * 0.1, -h * 0.18); ctx.lineTo(w * 0.5, h * 0.12);
+    if (wear > 0.5) { ctx.moveTo(-w * 0.12, h * 0.05); ctx.lineTo(w * 0.05, h * 0.5); ctx.moveTo(w * 0.1, -h * 0.18); ctx.lineTo(-w * 0.05, -h * 0.5); }
+    ctx.stroke();
+  }
+
+  function drawBlock(block) {
+    if (!block.look) return drawPlainBlock(block);
+    const { shape, w, h, body, offset, hp, maxHp } = block;
+    ctx.save();
+    ctx.translate(body.position.x, body.position.y);
+    ctx.rotate(body.angle);
+    ctx.translate(-offset.x, -offset.y);
+    Art.paint(ctx, block);
+    Art.outline(ctx, shape, w, h);
+    ctx.clip();
+    drawCracks(w, h, 1 - hp / maxHp);
+    ctx.restore();
+  }
+
+  function drawPlainBlock({ kind, w, h, body, hp, maxHp, fuse }) {
     ctx.save();
     ctx.translate(body.position.x, body.position.y);
     ctx.rotate(body.angle);
@@ -448,15 +474,6 @@
         const t = -size / 2 + i * size / n;
         if (along) { ctx.moveTo(-w / 2, t); ctx.lineTo(w / 2, t); } else { ctx.moveTo(t, -h / 2); ctx.lineTo(t, h / 2); }
       }
-    } else if (kind === 'steel') {
-      // Двотавр: дві полиці й розкоси
-      const long = Math.max(w, h), across = Math.min(w, h), n = Math.max(1, Math.round(long / (across * 1.3)));
-      const at = (a, b) => (h >= w ? [b, a] : [a, b]);
-      for (const side of [-0.24, 0.24]) { ctx.moveTo(...at(-long / 2, across * side)); ctx.lineTo(...at(long / 2, across * side)); }
-      for (let i = 0; i < n; i++) {
-        const a = -long / 2 + i * long / n, flip = i % 2 ? -1 : 1;
-        ctx.moveTo(...at(a, -across * 0.24 * flip)); ctx.lineTo(...at(a + long / n, across * 0.24 * flip));
-      }
     } else if (kind === 'stone') {
       const rows = Math.max(1, Math.round(h / 30));
       for (let i = 0; i < rows; i++) {
@@ -474,15 +491,7 @@
       ctx.fillText('TNT', 0, 1);
     }
 
-    // Тріщини з'являються, коли блок утратив помітну частину міцності
-    const wear = 1 - hp / maxHp;
-    if (wear > 0.15) {
-      ctx.strokeStyle = `rgb(43 34 51 / ${Math.min(0.85, 0.35 + wear * 0.5)})`;
-      ctx.beginPath();
-      ctx.moveTo(-w * 0.5, -h * 0.2); ctx.lineTo(-w * 0.12, h * 0.05); ctx.lineTo(w * 0.1, -h * 0.18); ctx.lineTo(w * 0.5, h * 0.12);
-      if (wear > 0.5) { ctx.moveTo(-w * 0.12, h * 0.05); ctx.lineTo(w * 0.05, h * 0.5); ctx.moveTo(w * 0.1, -h * 0.18); ctx.lineTo(-w * 0.05, -h * 0.5); }
-      ctx.stroke();
-    }
+    drawCracks(w, h, 1 - hp / maxHp);
     ctx.strokeStyle = 'rgb(43 34 51 / .55)';
     ctx.strokeRect(-w / 2 + 1, -h / 2 + 1, w - 2, h - 2);
     ctx.restore();
