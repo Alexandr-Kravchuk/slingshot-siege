@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Рогатка проти будівлі</title>
+<style>
+  :root {
+    --ink: #2b2233;
+    --paper: #fff4e2;
+    --accent: #d8432b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #f3b27a; }
+  body { font: 600 16px/1.3 ui-rounded, "SF Pro Rounded", "Avenir Next", "Segoe UI", system-ui, sans-serif; color: var(--ink); }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  canvas.aiming { cursor: grabbing; }
+
+  .hud {
+    position: fixed;
+    top: max(14px, env(safe-area-inset-top));
+    left: max(16px, env(safe-area-inset-left));
+    right: max(16px, env(safe-area-inset-right));
+    display: flex; align-items: center; gap: 12px 24px; flex-wrap: wrap;
+    pointer-events: none;
+  }
+  .shots { display: flex; gap: 6px; }
+  .shots i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--ink); background: var(--ink); }
+  .shots i.used { background: transparent; opacity: .45; }
+  .damage { display: flex; align-items: center; gap: 10px; }
+  .bar { position: relative; width: min(260px, 34vw); height: 14px; border: 2px solid var(--ink); border-radius: 8px; background: rgb(255 244 226 / .6); overflow: hidden; }
+  .bar b { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--accent); transition: width .25s ease-out; }
+  .bar span { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink); }
+  #percent { min-width: 3.2ch; font-variant-numeric: tabular-nums; }
+
+  button {
+    font: inherit; color: var(--paper); background: var(--ink);
+    border: 0; border-radius: 10px; padding: 9px 16px; cursor: pointer; pointer-events: auto;
+  }
+  button:hover { background: #46384f; }
+  button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .hud button { margin-left: auto; }
+
+  #hint {
+    position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+    width: max-content; max-width: calc(100% - 32px); text-align: center;
+    color: var(--paper); pointer-events: none; transition: opacity .3s;
+  }
+  #hint.off { opacity: 0; }
+
+  #result {
+    position: fixed; left: 50%; top: 22%; transform: translateX(-50%);
+    background: var(--paper); border-radius: 18px; padding: 22px 30px 24px; text-align: center;
+    box-shadow: 0 14px 40px rgb(43 34 51 / .3);
+  }
+  #result[hidden] { display: none; }
+  #result h1 { margin: 0 0 4px; font-size: 28px; }
+  #result p { margin: 0 0 16px; font-weight: 500; }
+</style>
+</head>
+<body>
+  <canvas id="game" aria-label="Ігрове поле: рогатка ліворуч, будівля праворуч"></canvas>
+
+  <div class="hud">
+    <div class="shots" id="shots" role="img"></div>
+    <div class="damage">
+      <div class="bar"><b id="fill"></b><span id="goal"></span></div>
+      <div id="percent">0%</div>
+    </div>
+    <button id="restart" type="button">Заново</button>
+  </div>
+
+  <div id="hint">Відтягни камінь назад і відпусти</div>
+
+  <div id="result" role="status" hidden>
+    <h1 id="resultTitle"></h1>
+    <p id="resultText"></p>
+    <button id="again" type="button">Грати ще</button>
+  </div>
+
+  <script src="vendor/matter.min.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
