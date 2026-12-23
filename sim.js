@@ -110,8 +110,9 @@
     const ammo = { ...level.ammo };
     const sim = {
       level, blocks, balls, events, ammo,
+      get shift() { return shift; },
       phase: 'ready', time: 0, damage: 0, fired: 0, won: false, stars: 0,
-      bounds: null, size: 0, strength: 0, step, fire, act, canAct, shotsLeft, drain,
+      bounds: null, size: 0, strength: 0, setShift, step, fire, act, canAct, shotsLeft, drain,
     };
     let current = null;             // останній випущений снаряд
     let firedAt = 0;
@@ -148,6 +149,22 @@
       right: Math.max(...blocks.map(b => b.body.bounds.max.x)),
       top: Math.min(...blocks.map(b => b.body.bounds.min.y)),
     };
+
+    // Після повороту переносимо і уламки, і початкові точки відліку пошкоджень.
+    // Доки летить снаряд, відстань до цілі має лишатися незмінною.
+    function setShift(next) {
+      if (sim.phase !== 'ready' || next === shift) return 0;
+      const dx = shift - next;
+      shift = next;
+      for (const block of blocks) {
+        block.home.x += dx;
+        if (!block.broken) Body.translate(block.body, { x: dx, y: 0 });
+      }
+      for (const ball of balls) Body.translate(ball.body, { x: dx, y: 0 });
+      sim.bounds.left += dx;
+      sim.bounds.right += dx;
+      return dx;
+    }
 
     Events.on(engine, 'collisionStart', ({ pairs }) => {
       if (!sim.fired) return;       // до першого пострілу будівля лише осідає

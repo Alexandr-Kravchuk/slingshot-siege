@@ -181,3 +181,35 @@ test('Фламінго доступна один раз лише на п’ят�
     assert.ok(sim.fire('rocket', pull));
   }
 });
+
+test('поворот екрана змінює відстань без втрати пошкоджень і боєзапасу', () => {
+  const sim = S.createSim(LEVELS[4], 280);
+  const left = sim.bounds.left;
+  sim.fire('drone', S.clampPull(-150, 0));
+  assert.equal(sim.setShift(-200), 0);
+  assert.equal(sim.bounds.left, left);
+  run(sim, () => sim.phase === 'ready', 500);
+  assert.ok(sim.damage > 0);
+  const state = () => [sim.damage, sim.fired, sim.shotsLeft(), ...sim.blocks.map(b => b.hp)];
+  const before = state();
+  const live = sim.blocks.find(b => !b.broken);
+  const x = live.body.position.x;
+  assert.equal(sim.setShift(-200), 480);
+  assert.equal(sim.bounds.left, left + 480);
+  assert.equal(live.body.position.x, x + 480);
+  assert.equal(sim.setShift(-200), 0);
+  assert.deepEqual(state(), before);
+  assert.equal(sim.setShift(280), -480);
+  assert.equal(sim.bounds.left, left);
+  assert.deepEqual(state(), before);
+});
+
+for (const level of LEVELS) {
+  test(`${level.name}: у горизонтальному режимі снаряд долітає до будівлі`, () => {
+    const sim = S.createSim(level, -200);
+    const kind = Object.keys(level.ammo).at(-1);
+    sim.fire(kind, S.clampPull(-150, 0));
+    run(sim, () => sim.damage > 0, 600);
+    assert.ok(sim.damage > 0);
+  });
+}

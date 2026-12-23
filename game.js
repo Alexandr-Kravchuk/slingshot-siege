@@ -9,7 +9,9 @@
   const FULL_PULL_PX = 110;         // на малому екрані повний натяг не коротший за цей рух пальця
   const MAX_PIXELS = 8.3e6;         // на 4K і 5K малюємо не більше за 3840×2160, щоб не втрачати плавність
   const PORTRAIT_SHIFT = 280;       // у вузькому екрані будівля стоїть ближче, тож і виглядає більшою
-  const LOW_SCREEN = 520;           // нижче за цю висоту (телефон боком) кадр підганяється під будівлю
+  const LANDSCAPE_SHIFT = -200;      // додатковий простір для польоту на широкому екрані телефона
+  const compact = matchMedia('(orientation: landscape) and (max-height: 520px), (orientation: landscape) and (pointer: coarse)');
+  const hud = document.querySelector('.hud');
   const COLORS = {
     armor: { fill: '#687887', shard: '#394453' },
     glass: { fill: '#9fd3dd', shard: '#d9f1f4' },
@@ -34,7 +36,7 @@
   const saved = (() => {
     try {
       const data = JSON.parse(localStorage.getItem(STORE)) || {};
-      return { stars: data.stars || {} };
+      return { stars: data.stars || {}, language: data.language };
     } catch { return { stars: {} }; }
   })();
   function save() {
@@ -44,7 +46,49 @@
 
   // ---------------------------------------------------------------- Стан екрана
 
-  let sim, levelIndex, selected;
+  let sim, levelIndex, selected, text, hintKey;
+  const languageMenus = document.querySelectorAll('.language');
+
+  function updateLevelName() {
+    $('levelName').textContent = `${levelIndex + 1}/${LEVELS.length} · ${text.buildings[sim.level.id]}`;
+  }
+
+  function updateSoundLabel() {
+    const label = muted ? text.unmute : text.mute;
+    $('mute').title = label;
+    $('mute').setAttribute('aria-label', label);
+  }
+
+  function setLanguage(code) {
+    text = SlingLanguages.messages[code];
+    document.documentElement.lang = code;
+    document.title = `${text.title} ${text.subtitle}`;
+    document.querySelector('meta[name=description]').content = text.description;
+    document.querySelector('meta[name=apple-mobile-web-app-title]').content = text.title;
+    for (const menu of languageMenus) {
+      menu.value = code;
+      menu.setAttribute('aria-label', text.language);
+    }
+    $('startTitle').replaceChildren(text.title + ' ', Object.assign(document.createElement('span'), { textContent: text.subtitle }));
+    $('play').textContent = text.play;
+    $('again').textContent = text.again;
+    $('menuTitle').textContent = text.levels;
+    $('closeMenu').textContent = text.close;
+    $('openMenu').title = text.levels;
+    $('restart').title = text.restart + ' (R)';
+    $('openMenu').setAttribute('aria-label', text.levels);
+    $('restart').setAttribute('aria-label', text.restart);
+    $('game').setAttribute('aria-label', text.field);
+    $('tray').setAttribute('aria-label', text.tray);
+    updateSoundLabel();
+    if (!sim) return;
+    updateLevelName();
+    buildTray();
+    showHint(hintKey);
+    if ($('menu').open) renderLevels();
+    if ($('result').open) renderResult(sim);
+    fitCamera();
+  }
   let aim = null;                   // { id, startX, startY, x, y } — x, y це точка каменя у світі
   let shards = [], puffs = [], flashes = [], trail = [];
   let clock = 0, recoil = 0, sparks = [];
@@ -53,7 +97,7 @@
 
   function startLevel(i) {
     levelIndex = i;
-    sim = createSim(LEVELS[i], isPortrait() ? PORTRAIT_SHIFT : 0);
+    sim = createSim(LEVELS[i], targetShift());
     selected = sim.ammo.nuke ? 'nuke' : Object.keys(sim.ammo)[0];
     shards = []; puffs = []; flashes = []; trail = [];
     recoil = 0; sparks = [];
@@ -62,33 +106,24 @@
     Sound.stopEngine();
     if ($('result').open) $('result').close();
     if ($('menu').open) $('menu').close();
-    $('levelName').textContent = `${i + 1}/${LEVELS.length} · ${sim.level.name}`;
+    updateLevelName();
     $('goal').style.left = `${sim.level.goal * 100}%`;
     document.querySelector('meta[name=theme-color]').content = SlingScenery.themes[i][0];
     document.documentElement.style.background = document.body.style.background = sim.level.land;
-    Object.assign(view, cameraTarget());
     buildTray();
-    showHint(i === 0 ? 'Потягни будь-де назад і відпусти' : newWeaponHint());
+    fitCamera();
+    showHint(i === 0 ? 'start' : newWeaponHint());
   }
-
-  const HINTS = {
-    bullet: 'Куля пробиває те, що розбила',
-    grenade: 'Граната: торкнись у польоті, щоб підірвати',
-    flamingo: '«Фламінго» — одна ракета зі збільшеною зоною вибуху',
-    drone: 'Дрон-камікадзе летить прямо. Торкнись у польоті для піке!',
-    nuke: 'Ядерна бомба вибухає при ударі. Цілься у ворота!',
-    rocket: 'Ракета летить майже прямо й вибухає від удару',
-  };
 
   function newWeaponHint() {
-    if (levelIndex === 3) return 'Нова зброя! Ракета й дрон-камікадзе';
-    const kind = Object.keys(sim.ammo).find(k => !(k in LEVELS[levelIndex - 1].ammo));
-    return kind ? `Нова зброя! ${HINTS[kind]}` : '';
+    if (levelIndex === 3) return 'unlocked';
+    return Object.keys(sim.ammo).find(k => !(k in LEVELS[levelIndex - 1].ammo));
   }
 
-  function showHint(text) {
-    if (text) $('hint').textContent = text;
-    $('hint').classList.toggle('off', !text);
+  function showHint(key) {
+    hintKey = key;
+    $('hint').textContent = text.hints[key] || '';
+    $('hint').classList.toggle('off', !key);
   }
 
   // ---------------------------------------------------------------- Панель
@@ -104,7 +139,7 @@
       c.scale(3, 3); c.translate(30, 30);
       if (kind !== 'grenade' && kind !== 'drone') c.rotate(-0.6);
       drawShot(c, kind, { bullet: 13, grenade: 17, rocket: 14, drone: 13, flamingo: 12, nuke: 14 }[kind]);
-      const name = Object.assign(document.createElement('span'), { textContent: WEAPONS[kind].name });
+      const name = Object.assign(document.createElement('span'), { textContent: text.weapons[kind] });
       button.append(icon, name, count);
       button.addEventListener('click', () => select(kind));
       return button;
@@ -118,7 +153,7 @@
       const kind = button.dataset.kind, left = sim.ammo[kind];
       button.disabled = !left;
       button.setAttribute('aria-pressed', String(kind === selected && left > 0));
-      button.setAttribute('aria-label', `${WEAPONS[kind].name}, залишилось ${left}`);
+      button.setAttribute('aria-label', text.ammo(text.weapons[kind], left));
       button.lastChild.textContent = left;
     }
   }
@@ -127,7 +162,7 @@
     if (!sim.ammo[kind]) return;
     selected = kind;
     updateTray();
-    showHint(HINTS[kind]);
+    showHint(kind);
   }
 
   function updateDamage() {
@@ -140,39 +175,43 @@
   function setStars(node, n) {
     const on = Array.from({ length: n }, () => Object.assign(document.createElement('b'), { textContent: '★' }));
     node.replaceChildren(...on, '★'.repeat(3 - n));
-    node.setAttribute('aria-label', `Зірок: ${n} з 3`);
+    node.setAttribute('aria-label', text.stars(n));
+  }
+
+  function renderResult({ won, stars }) {
+    const { level, fired, damage } = sim, last = levelIndex === LEVELS.length - 1;
+    $('resultStars').hidden = !won;
+    setStars($('resultStars'), stars);
+    $('resultTitle').textContent = won ? (last ? text.complete : text.won) : text.lost;
+    $('resultText').textContent = won
+      ? text.shots(fired) + (stars === 3 ? '' : '. ' + text.par(level.par))
+      : text.damage(Math.floor(damage * 100), Math.round(level.goal * 100));
+    $('next').hidden = !won;
+    $('next').textContent = last ? text.back : text.next;
+    $('again').classList.toggle('quiet', won);
   }
 
   function showResult({ won, stars }) {
     cancelAim();
     Sound.stopEngine();
-    const { level, fired, damage } = sim, last = levelIndex === LEVELS.length - 1;
-    if (won && stars > (saved.stars[level.id] || 0)) { saved.stars[level.id] = stars; save(); }
-    $('resultStars').hidden = !won;
-    setStars($('resultStars'), stars);
-    $('resultTitle').textContent = !won ? 'Будівля встояла' : last ? 'Усі будівлі знесено!' : 'Будівлю знесено!';
-    $('resultText').textContent = !won
-      ? `Зруйновано ${Math.floor(damage * 100)}%, а треба ${Math.round(level.goal * 100)}%`
-      : stars === 3 ? `Пострілів: ${fired}` : `Пострілів: ${fired}. Для трьох зірок — не більше ${level.par}`;
-    $('next').hidden = !won;
-    $('next').textContent = last ? 'До рівнів' : 'Далі';
-    $('again').classList.toggle('quiet', won);
+    const id = sim.level.id;
+    if (won && stars > (saved.stars[id] || 0)) { saved.stars[id] = stars; save(); }
+    renderResult({ won, stars });
     showHint('');
     if (!$('menu').open) $('result').show();
     (won ? $('next') : $('again')).focus({ preventScroll: true });
     Sound.play(won ? 'win' : 'lose');
   }
 
-  function openMenu() {
-    cancelAim();
+  function renderLevels() {
     $('levels').replaceChildren(...LEVELS.map((level, i) => {
       const button = document.createElement('button'), stars = document.createElement('span');
       button.type = 'button';
       button.disabled = !isOpen(i);
-      button.append(`${i + 1}. ${level.name}`, stars);
+      button.append(`${i + 1}. ${text.buildings[level.id]}`, stars);
       if (button.disabled) {
         stars.className = 'locked';
-        stars.textContent = 'закрито';
+        stars.textContent = text.locked;
       } else {
         stars.className = 'stars';
         stars.setAttribute('role', 'img');
@@ -182,6 +221,11 @@
       button.addEventListener('click', () => startLevel(i));
       return button;
     }));
+  }
+
+  function openMenu() {
+    cancelAim();
+    renderLevels();
     $('menu').showModal();
     $('levels').children[levelIndex].focus({ preventScroll: true });
   }
@@ -190,6 +234,7 @@
   function setMuted(value) {
     muted = value;
     Sound.setMuted(value);
+    updateSoundLabel();
     $('mute').setAttribute('aria-pressed', String(value));
   }
 
@@ -268,30 +313,57 @@
 
   // Горизонтально видно весь світ. Вертикально екран вузький, тому кадр підганяється
   // під рогатку й будівлю, а поки снаряд летить — наближається до будівлі.
-  const isPortrait = () => view.w <= view.h * 1.1;
+  const isPortrait = () => view.w <= view.h;
 
-  function lowScreenFrame(margin) {
-    const { w, h } = view, { top, right: edge } = sim.bounds;
-    const left = 78, right = edge + 45, floor = h - 62;
-    const scale = Math.min(w / (right - left), (floor - margin) / (WORLD.ground - Math.min(top, 420)));
-    const y = floor - WORLD.ground * scale, spare = (w - (right - left) * scale) / 2;
-    let x = spare - left * scale;
-    const buttons = $('openMenu').getBoundingClientRect();
-    const under = x + (edge + 10) * scale - buttons.left;
-    if (y + top * scale < buttons.bottom + 6 && under > 0) {
-      if (under > spare) return null;
-      x -= under;
+  // На телефоні залишаємо місце для вирізу екрана, панелі зброї та лічильників.
+  function landscapeFrame() {
+    const { top, right, left } = sim.bounds;
+    const safe = hud.getBoundingClientRect();
+    const tools = $('openMenu').getBoundingClientRect();
+    const floor = $('tray').getBoundingClientRect().top - 15;
+    const start = SLING.x - SLING.maxPull - 50;
+    const width = right + 36 - start;
+    const height = WORLD.ground - Math.min(top, 420);
+    const fit = margin => Math.max(.01, Math.min(safe.width / width, (floor - margin) / height));
+    let scale = fit(safe.top + 6);
+    let x = safe.left + (safe.width - width * scale) / 2 - start * scale;
+    // Високу будівлю посуваємо під вільну частину неба або зменшуємо масштаб.
+    if (floor - (WORLD.ground - top) * scale < tools.bottom + 8) {
+      const upperEdge = Math.max(...sim.blocks
+        .filter(b => floor - (WORLD.ground - b.home.y + b.h / 2) * scale < tools.bottom + 8)
+        .map(b => b.home.x + b.w / 2));
+      const limit = tools.left - 10 - upperEdge * scale;
+      if (limit >= safe.left - start * scale) x = Math.min(x, limit);
+      else {
+        scale = fit(tools.bottom + 8);
+        x = safe.left + (safe.width - width * scale) / 2 - start * scale;
+      }
     }
-    return { scale, x, y };
+    $('hint').style.setProperty('--room', Math.max(0, x + left * scale - safe.left - 10) + 'px');
+    return { scale, x, y: floor - WORLD.ground * scale };
+  }
+
+  function targetShift() {
+    if (isPortrait()) return PORTRAIT_SHIFT;
+    return compact.matches ? LANDSCAPE_SHIFT : 0;
+  }
+
+  let shiftPending = false;
+  function fitCamera() {
+    if (!sim) return;
+    shiftPending = sim.phase === 'flying' && sim.shift !== targetShift();
+    const dx = sim.setShift(targetShift());
+    if (dx) {
+      trail = [];
+      for (const group of [shards, puffs, flashes, sparks]) {
+        for (const particle of group) particle.x += dx;
+      }
+    }
+    Object.assign(view, compact.matches ? landscapeFrame() : cameraTarget());
   }
 
   function cameraTarget() {
     const { w, h } = view;
-    if (!isPortrait() && h < LOW_SCREEN) {
-      // Висока будівля не має ховатися під кнопками в правому куті: спершу кадр зсувається вліво,
-      // а якщо місця бракує — зменшується так, щоб дах був нижче за кнопки
-      return lowScreenFrame(24) || lowScreenFrame(66);
-    }
     if (!isPortrait()) {
       const scale = Math.min(w / WORLD.w, h / WORLD.h);
       return { scale, x: (w - WORLD.w * scale) / 2, y: (h - WORLD.h * scale) / 2 };
@@ -307,16 +379,21 @@
   }
 
   function moveCamera(dt) {
+    if (!isPortrait()) return;
     const target = cameraTarget(), k = 1 - Math.exp(-dt / 220);
     for (const key of ['scale', 'x', 'y']) view[key] += (target[key] - view[key]) * k;
   }
 
   function resize() {
-    view.w = innerWidth; view.h = innerHeight;
+    const { width, height } = canvas.getBoundingClientRect();
+    if (width <= 0 || height <= 0) return;
+    if (view.w !== width || view.h !== height) cancelAim();
+    view.w = width; view.h = height;
     view.dpr = Math.min(devicePixelRatio || 1, 2.5, Math.sqrt(MAX_PIXELS / (view.w * view.h)));
-    canvas.width = Math.round(view.w * view.dpr);
-    canvas.height = Math.round(view.h * view.dpr);
-    if (sim) Object.assign(view, cameraTarget());
+    const pixelsWide = Math.round(width * view.dpr), pixelsHigh = Math.round(height * view.dpr);
+    if (canvas.width !== pixelsWide) canvas.width = pixelsWide;
+    if (canvas.height !== pixelsHigh) canvas.height = pixelsHigh;
+    fitCamera();
   }
 
   // ---------------------------------------------------------------- Ефекти
@@ -383,6 +460,7 @@
   function step() {
     sim.step();
     for (const e of sim.drain()) onEvent(e);
+    if (shiftPending && sim.phase === 'ready') fitCamera();
 
     const shot = sim.balls.at(-1);
     if (sim.phase === 'flying' && shot && shot.contactAt === null) {
@@ -459,7 +537,7 @@
       ctx.fillStyle = '#485368';
       for (let i=0;i<2;i++) ctx.fillRect(x+21+i*82,y+54,78,h-54);
       ctx.fillStyle = '#ffbe3c'; ctx.textAlign = 'center'; ctx.font = '26px Russo, sans-serif';
-      ctx.fillText('Б-06',0,y+44);
+      ctx.fillText(text.bunkerCode,0,y+44);
       for (const r of [59,49,20]) {
         ctx.fillStyle = r===49?'#69788a':'#242436'; circle(ctx,0,21,r); ctx.fill();
       }
@@ -866,7 +944,24 @@
     requestAnimationFrame(frame);
   }
 
+  for (const menu of languageMenus) {
+    for (const [code, label] of Object.entries({ en: 'English', uk: 'Українська', pl: 'Polski' })) {
+      const option = new Option(label, code);
+      option.lang = code;
+      menu.add(option);
+    }
+    menu.addEventListener('change', () => {
+      saved.language = menu.value;
+      save();
+      setLanguage(menu.value);
+    });
+  }
+  setLanguage(SlingLanguages.resolve([saved.language, ...navigator.languages, navigator.language]));
   addEventListener('resize', resize);
+  window.visualViewport?.addEventListener('resize', resize);
+  matchMedia('(orientation: landscape)').addEventListener('change', cancelAim);
+  const layoutObserver = new ResizeObserver(resize);
+  for (const element of [canvas, hud, $('tray')]) layoutObserver.observe(element);
   addEventListener('visibilitychange', () => { if (document.hidden) { cancelAim(); Sound.stopEngine(); } });
   resize();
   const firstOpen = LEVELS.findIndex((level, i) => isOpen(i) && !saved.stars[level.id]);
