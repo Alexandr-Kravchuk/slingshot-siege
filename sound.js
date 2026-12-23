@@ -65,11 +65,14 @@
       if (kind === 'bullet') {
         noise(0.12, { type: 'highpass', from: 1800, gain: 0.55 });
         tone(900, 160, 0.09, { type: 'square', gain: 0.22 });
+      } else if (kind === 'drone') {
+        for (const f of [150, 158]) tone(f, f * 1.8, 1.25, { type: 'triangle', gain: .16 });
       } else if (kind === 'grenade') {
         noise(0.3, { type: 'bandpass', from: 700, to: 2000, gain: 0.3 });
         tone(1900, 1500, 0.07, { gain: 0.16, delay: 0.05 });          // чека
       } else {
-        startEngine();
+        if (kind === 'nuke') tone(540, 95, 0.6, { type: 'triangle', gain: 0.45 });
+        else startEngine();
       }
     },
     hit(kind, impulse, by) {
@@ -91,8 +94,8 @@
       }
     },
     boom(by) {
-      const big = by === 'rocket' ? 1.35 : 1;
-      if (by === 'rocket') stopEngine();
+      const big = by === 'nuke' ? 2 : by === 'flamingo' ? 1.65 : by === 'rocket' ? 1.35 : 1;
+      if (by === 'rocket' || by === 'flamingo') stopEngine();
       noise(0.95 * big, { from: 1700, to: 45, gain: 1.1 });
       noise(0.22, { type: 'bandpass', from: 900, to: 260, gain: 0.8 });   // чутно й на динаміку телефона
       tone(130, 30, 0.7 * big, { gain: 0.9 });

@@ -12,6 +12,7 @@
 
   // hp — скільки сумарного імпульсу удару витримує блок; grip — яку частку поштовху вибуху він відчуває
   const MATERIALS = {
+    armor: { hp: 140, density: 0.0014, grip: 0.65 },
     glass: { hp: 4,  density: 0.0006 },
     wood:  { hp: 22, density: 0.0008 },
     brick: { hp: 34, density: 0.0011 },
@@ -45,6 +46,18 @@
       name: 'Ракета', r: 17, density: 0.004, speed: 17, restitution: 0, reload: 900,
       thrust: 0.0021, burn: 800, lift: 0.8, fuse: 0, blast: { radius: 210, power: 100, push: 20 },
     },
+    drone: {
+      name: 'Дрон-камікадзе', r: 19, density: 0.003, speed: 13, restitution: 0, reload: 850,
+      tap: 'пікірувати', lift: 1, burn: 2100, fuse: 0, blast: { radius: 185, power: 94, push: 22 },
+    },
+    flamingo: {
+      name: 'Фламінго', r: 21, density: 0.004, speed: 19, restitution: 0, reload: 1100,
+      thrust: 0.0021, burn: 950, lift: 0.8, fuse: 0, blast: { radius: 310, power: 155, push: 28 },
+    },
+    nuke: {
+      name: 'Ядерна бомба', r: 24, density: 0.003, speed: 32, restitution: 0, reload: 1600,
+      fuse: 0, blast: { radius: 1080, power: 390, push: 40 },
+    },
   };
   const TNT = { fuse: 90, radius: 190, power: 62, push: 26 };
 
@@ -66,7 +79,8 @@
 
   // Прискорення двигуна понад звичайну гравітацію, px / мс²
   function engineAccel({ thrust, burn, lift }, age, v) {
-    if (!thrust || age >= burn) return { x: 0, y: 0 };
+    if (!burn || age >= burn) return { x: 0, y: 0 };
+    if (!thrust) return { x: 0, y: -GRAVITY * lift };
     const speed = Math.hypot(v.x, v.y) || 1;
     return { x: thrust * v.x / speed, y: thrust * v.y / speed - GRAVITY * lift };
   }
@@ -191,14 +205,19 @@
       return true;
     }
 
-    // Дія в польоті: гранату можна підірвати торканням
+    // Торкання підриває гранату або переводить дрон у піке.
     function canAct() {
-      return !!current && !!WEAPONS[current.kind].tap && current.doneAt === null;
+      return sim.phase === 'flying' && !!current && !!WEAPONS[current.kind].tap && !current.diving && current.doneAt === null;
     }
 
     function act() {
       if (!canAct()) return false;
-      detonate(current);
+      if (current.kind === 'drone') {
+        current.diving = true;
+        Body.setVelocity(current.body, { x: 0, y: 23 });
+      } else {
+        detonate(current);
+      }
       return true;
     }
 
@@ -247,8 +266,8 @@
     }
 
     function step() {
-      for (const { kind, body, age, contactAt } of balls) {
-        if (contactAt !== null) continue;
+      for (const { kind, body, age, contactAt, diving } of balls) {
+        if (contactAt !== null || diving) continue;
         const a = engineAccel(WEAPONS[kind], age, body.velocity);
         body.force.x += a.x * body.mass;
         body.force.y += a.y * body.mass;
@@ -289,7 +308,7 @@
       const sinceHit = current.doneAt === null ? -1 : sim.time - current.doneAt;
 
       if (sim.damage >= level.goal) {     // ціль досягнуто: нового пострілу вже не даємо
-        if (sinceHit > 600 || flight > SETTLE_MAX) finish(true);
+        if (sinceHit > (current.kind === 'nuke' ? 1550 : 600) || flight > SETTLE_MAX) finish(true);
         return;
       }
       if (shotsLeft() > 0) {

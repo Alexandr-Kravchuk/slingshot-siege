@@ -12,8 +12,8 @@ const range = (level, ammo) => ({ ...level, ammo: { bullet: 0, grenade: 0, rocke
 const EMPTY = { id: 'empty', goal: 1, par: 1, sink: 60, build: add => add('stone', 5000, 750, 60, 60) };
 const pane = x => ({ id: 'pane', goal: 1, par: 1, sink: 60, build: add => add('glass', x, 580, 18, 400) });
 
-test('п\'ять рівнів, кожна будівля більша й міцніша за попередню', () => {
-  assert.equal(LEVELS.length, 5);
+test('шість рівнів, кожна будівля більша й міцніша за попередню', () => {
+  assert.equal(LEVELS.length, 6);
   const sims = LEVELS.map(S.createSim);
   for (let i = 1; i < sims.length; i++) {
     assert.ok(sims[i].size > sims[i - 1].size * 1.1, `розмір ${LEVELS[i].name}: ${sims[i].size} проти ${sims[i - 1].size}`);
@@ -21,9 +21,9 @@ test('п\'ять рівнів, кожна будівля більша й міц�
   }
 });
 
-test('зброя з\'являється по черзі: кулі, гранати, ракети', () => {
+test('зброя з\'являється по черзі: кулі, гранати, ракети, дрони, Фламінго, ядерна бомба', () => {
   const order = [...new Set(LEVELS.flatMap(l => Object.keys(l.ammo)))];
-  assert.deepEqual(order, ['bullet', 'grenade', 'rocket']);
+  assert.deepEqual(order, ['bullet', 'grenade', 'rocket', 'drone', 'flamingo', 'nuke']);
   assert.deepEqual(Object.keys(S.WEAPONS), order);
   assert.deepEqual(Object.keys(LEVELS[0].ammo), ['bullet']);
   assert.ok(!LEVELS[1].ammo.rocket);
@@ -119,4 +119,65 @@ test('не можна стріляти без снарядів або під ч�
   assert.equal(sim.fire('rocket', S.clampPull(-140, 0)), false);
   assert.equal(sim.fire('bullet', S.clampPull(-140, 0)), true);
   assert.equal(sim.fire('bullet', S.clampPull(-140, 0)), false);
+});
+
+for (const shift of [0, 280]) {
+  test(`Бункер, зсув ${shift}: влучання ядерною бомбою дає три зірки`, () => {
+    const bunker = LEVELS.at(-1);
+    assert.equal(bunker.id, 'bunker');
+    assert.ok(LEVELS.slice(0, -1).every(level => !level.ammo.nuke));
+    const sim = S.createSim(bunker, shift);
+    run(sim, () => false, 120);
+    assert.ok(sim.fire('nuke', S.clampPull(-150, 0)));
+    run(sim, () => sim.phase === 'over', 600);
+    assert.equal(sim.drain().filter(e => e.type === 'boom' && e.by === 'nuke').length, 1);
+    assert.equal(sim.ammo.nuke, 1);
+    assert.ok(sim.won);
+    assert.equal(sim.stars, 3);
+  });
+}
+
+test('дрони доступні лише в Соборі та Кремлі, вибухають при ударі', () => {
+  assert.deepEqual(LEVELS.map(level => level.ammo.drone || 0), [0, 0, 0, 2, 3, 0]);
+  for (const level of LEVELS.filter(l => l.ammo.drone)) {
+    const sim = S.createSim(level);
+    assert.ok(sim.fire('drone', S.clampPull(-150, 0)));
+    run(sim, () => sim.phase === 'ready', 500);
+    assert.equal(sim.ammo.drone, level.ammo.drone - 1);
+    assert.equal(sim.balls.length, 0);
+    assert.equal(sim.drain().filter(e => e.type === 'boom' && e.by === 'drone').length, 1);
+    assert.ok(sim.damage > 0);
+  }
+});
+
+test('дрон переходить у піке лише раз і вибухає після зіткнення', () => {
+  const sim = S.createSim(range(EMPTY, { drone: 1 }));
+  sim.fire('drone', S.clampPull(-140, 50));
+  run(sim, () => false, 60);
+  const x = sim.balls[0].body.position.x;
+  assert.ok(sim.act());
+  assert.equal(sim.act(), false);
+  assert.equal(sim.balls.length, 1);
+  run(sim, () => !sim.balls.length, 200);
+  const boom = sim.drain().find(e => e.type === 'boom');
+  assert.equal(boom.by, 'drone');
+  assert.ok(Math.abs(boom.x - x) < 1);
+});
+
+test('Фламінго доступна один раз лише на п’ятому рівні', () => {
+  assert.deepEqual(LEVELS.map(level => level.ammo.flamingo || 0), [0, 0, 0, 0, 1, 0]);
+  for (const shift of [0, 280]) {
+    const sim = S.createSim(LEVELS[4], shift);
+    const pull = S.clampPull(-150, 0);
+    assert.ok(sim.fire('flamingo', pull));
+    run(sim, () => sim.phase === 'ready', 500);
+    const blasts = sim.drain().filter(e => e.type === 'boom' && e.by === 'flamingo');
+    assert.equal(blasts.length, 1);
+    assert.ok(blasts[0].radius > S.WEAPONS.rocket.blast.radius);
+    assert.ok(sim.damage > 0);
+    assert.equal(sim.ammo.flamingo, 0);
+    assert.equal(sim.ammo.rocket, 5);
+    assert.equal(sim.fire('flamingo', pull), false);
+    assert.ok(sim.fire('rocket', pull));
+  }
 });

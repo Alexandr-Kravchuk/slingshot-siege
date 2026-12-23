@@ -109,6 +109,27 @@
     add('glass', x, base - 108 - 19, 38, 38, { shape: 'star', look: { type: 'star', colors: ['#c8281e', '#f0b429'] } });
   }
 
+  // Броньовані секції та центральний шлюз руйнуються незалежно.
+  function buildBunker(add) {
+    const cx = 1150;
+    const panel = (dx, bottom, w, h, type) => add('armor', cx + dx, GROUND - bottom - h / 2, w, h,
+      { look: { type, colors: ['#394453', '#687887', '#cad4cc'] } });
+    for (const side of [-1, 1]) {
+      for (let row = 0; row < 4; row++) {
+        for (let col = 0; col < 3; col++) {
+          panel(side * (150 + col * 96), row * 64, 95, 64, row === 2 ? 'vent' : 'plate');
+        }
+      }
+    }
+    panel(0, 0, 202, 256, 'gate');
+    for (let i = -2; i <= 2; i++) panel(i * 156, 256, 155, 56, 'stripe');
+    for (let i = -3; i <= 3; i++) panel(i * 102, 312, 101, 80, 'plate');
+    for (let i = -2; i <= 2; i++) panel(i * 118, 392, 117, 68, 'vent');
+    panel(0, 460, 624, 38, 'stripe');
+    panel(0, 498, 302, 65, 'control');
+    panel(0, 563, 340, 26, 'plate');
+  }
+
   // Кожна наступна будівля більша й міцніша за попередню; це перевіряє tests/sim.test.js.
   // Зброя додається по черзі: кулі, гранати, ракети.
   root.SLING_LEVELS = [
@@ -148,15 +169,20 @@
     },
     {
       id: 'cathedral', name: 'Собор', goal: 0.75, par: 5, sink: 140,
-      ammo: { bullet: 2, grenade: 2, rocket: 3 },
+      ammo: { bullet: 2, grenade: 2, rocket: 3, drone: 2 },
       sky: ['#93aab3', '#cfcab2', '#f2cf90'], land: '#5b5a5e', hills: '#b3a98c',
       build: buildCathedral,
     },
     {
       id: 'kremlin', name: 'Кремль', goal: 0.72, par: 7, sink: 140,
-      ammo: { bullet: 2, grenade: 3, rocket: 5 },
+      ammo: { bullet: 2, grenade: 3, rocket: 5, drone: 3, flamingo: 1 },
       sky: ['#a9bfda', '#cfdce9', '#eef0ee'], land: '#5f6066', hills: '#b4c0c9',
       build: buildKremlin,
+    },
+    {
+      id: 'bunker', name: 'Бункер Путіна', goal: 0.88, par: 1, sink: 96,
+      ammo: { bullet: 1, grenade: 1, rocket: 2, nuke: 2 },
+      land: '#372b40', build: buildBunker,
     },
   ];
 })(globalThis);

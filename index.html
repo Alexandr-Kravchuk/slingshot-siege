@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Стріляй з рогатки кулями, гранатами й ракетами та розвалюй будівлі: п'ять рівнів, кожен важчий за попередній.">
+<meta name="description" content="Стріляй з рогатки кулями, гранатами й ракетами та розвалюй будівлі: шість рівнів, кожен важчий за попередній.">
 <meta name="theme-color" content="#f6c98d">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Рогатка">
@@ -72,6 +72,15 @@
     background: var(--paper); color: var(--ink); font-size: .82rem; font-style: normal; font-weight: 700; line-height: 1.35rem; text-align: center;
   }
 
+  #tray:has(button:nth-child(4)) button { width: min(5.5rem, 21vw); }
+  #tray :is([data-kind="nuke"], [data-kind="drone"]) span { font-size: .73rem; }
+  @media (max-width: 430px) {
+    #tray:has(button:nth-child(4)) button { min-height: 5.6rem; }
+    #tray:has(button:nth-child(4)) span { min-height: 1.65rem; }
+  }
+  #tray:has(button:nth-child(5)) { gap: min(.6rem, 1.5vw); }
+  #tray:has(button:nth-child(5)) button { width: min(5.5rem, 17.5vw); }
+  #tray:has(button:nth-child(5)) span { font-size: min(.73rem, 2.85vw); }
   #hint {
     position: fixed; left: 50%; top: calc(var(--edge-t) + 4.1rem); transform: translateX(-50%);
     width: max-content; max-width: calc(100% - 2rem); padding: .4rem .9rem; border-radius: .75rem; text-align: center;
@@ -86,11 +95,54 @@
   dialog::backdrop { background: rgb(43 34 51 / .45); }
   dialog h1, dialog h2 { margin: 0; font-size: 1.65rem; line-height: 1.15; }
   dialog p { margin: .4rem 0 1rem; font-weight: 500; }
-  #start { width: 25rem; }
-  #start button { min-width: 11rem; min-height: 3.25rem; font-size: 1.2rem; }
-  #start small { display: block; margin-top: .75rem; font-size: .88rem; font-weight: 500; }
-  .rotate { display: none !important; }
-  @media (orientation: portrait) and (max-width: 600px) { .rotate { display: block !important; } }
+  @font-face { font-family: Russo; src: url(vendor/russo/russo-one-latin-400-normal.woff2); }
+  @font-face { font-family: Russo; src: url(vendor/russo/russo-one-cyrillic-400-normal.woff2); unicode-range: U+0400-04FF; }
+  button, h1, h2, #levelName, #percent { font-family: Russo, system-ui; font-weight: 400; }
+  body:has(#start[open]) :is(.hud,#tray,#hint) { visibility: hidden; }
+  #start { position: fixed; inset: 9% 0 auto; margin: auto; width: 100%; max-width: none;
+    padding: .3em 0; background: transparent; box-shadow: none; font-size: min(8.9vw,13vh); overflow: visible; }
+  #start::backdrop { background: transparent; }
+  #startTitle { font-size: 1em; color: #fff9d8; text-transform: uppercase; line-height: 1;
+    transform: rotate(-4deg); paint-order: stroke fill; -webkit-text-stroke: .095em #31223c;
+    text-shadow: 0 .053em #ffb528, 0 .104em #31223c; filter: drop-shadow(0 .05em 0 #28234738); }
+  #startTitle span { display: block; width: max-content; margin: .23em auto 0; font-size: .48em;
+    background: linear-gradient(#ff6440,#df272d); color: white; text-shadow: 0 .08em #95213b;
+    -webkit-text-stroke: 0; border: .085em solid var(--ink); padding: .12em .65em .16em;
+    border-radius: .24em; box-shadow: inset 0 .09em #ff9a54,0 .09em var(--ink); }
+  #play { font-size: max(.31em,1.3rem); margin-top: 1.65em; color: #392332; min-height: 2.45em;
+    padding: 0 1.5em; border: .13em solid var(--ink); border-radius: 2em;
+    background: linear-gradient(#ffe964,#ffaf18); box-shadow: inset 0 .14em #fff7aa,inset 0 -.16em #f38314,0 .16em var(--ink),0 .34em #33274940;
+    text-transform: uppercase; transition: transform .18s; }
+  #play::before { content: ''; display: inline-block; border: .45em solid transparent; border-left: .7em solid; vertical-align: -.08em; }
+  #play:hover { transform: scale(1.07); }
+  #play:active { transform: translateY(.12em); }
+  #play:focus-visible { outline: 3px solid #fff9db; outline-offset: 4px; }
+  @media (max-aspect-ratio: 1/1) {
+    #start { font-size: 16vw; top: 13%; }
+    #play { font-size: max(.38em,1.2rem); }
+  }
+  dialog[open] { animation: enter .36s ease-out backwards; }
+  @keyframes enter { from { opacity: 0; transform: translateY(-18px) scale(.93); } }
+  dialog:not(#start) { border: 4px solid var(--ink); box-shadow: inset 0 -6px #f4c884,0 6px var(--ink); }
+  .status, .tools button, #tray button { color: white; border: 2px solid #251e35;
+    background: linear-gradient(#514566,#302844); box-shadow: inset 0 2px #ffffff38,0 3px #211b32; }
+  .status { padding: .4rem .8rem; border-radius: 1rem; }
+  .bar { background: #1c182c; }
+  .bar b { background: linear-gradient(#ffe65c,#ff8e27); }
+  .bar span { background: white; width: 3px; }
+  #hint { top: calc(var(--edge-t) + 5rem); box-shadow: 0 3px #30284433; }
+  #tray button[aria-pressed=true] { border-color: #ffdd54; background: linear-gradient(#925537,#492834); transform: translateY(-4px); }
+  #tray button { transition: transform .18s; }
+  #tray i { background: #ffdc52; }
+  .tools button:hover, #tray button:hover:enabled { filter: brightness(1.22); }
+  @media (max-width: 470px), (max-height: 520px) {
+    .status { padding: .25rem .45rem; font-size: .84rem; }
+    .tools { gap: .25rem; }
+    .bar { width: min(23vw,10rem); }
+    .damage { gap: .2rem; }
+    #hint { font-size: .85rem; }
+  }
+  @media (max-height: 520px) { #hint { top: calc(var(--edge-t) + 3.8rem); } }
   #result { position: fixed; inset: 16% 0 auto; margin: 0 auto; z-index: 1; }
   .actions { display: flex; gap: .6rem; justify-content: center; flex-wrap: wrap; }
   .actions .quiet { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
@@ -150,11 +202,8 @@
   <div id="tray" role="group" aria-label="Зброя"></div>
 
   <dialog id="start" aria-labelledby="startTitle">
-    <h1 id="startTitle">Рогатка проти будівлі</h1>
-    <p>П'ять будівель, кожна більша й міцніша. Спершу кулі, потім гранати, далі ракети.</p>
+    <h1 id="startTitle">Рогатка <span>проти будівлі</span></h1>
     <button id="play" type="button" autofocus>Грати</button>
-    <small>Гра зі звуком</small>
-    <small class="rotate">Поверни телефон боком, і будівлі стануть більшими</small>
   </dialog>
 
   <dialog id="result" aria-labelledby="resultTitle">
@@ -173,11 +222,12 @@
     <div class="actions"><button id="closeMenu" class="quiet" type="button">Закрити</button></div>
   </dialog>
 
-  <script src="vendor/matter.min.js?v=4"></script>
-  <script src="sim.js?v=4"></script>
-  <script src="levels.js?v=4"></script>
-  <script src="sound.js?v=4"></script>
-  <script src="art.js?v=4"></script>
-  <script src="game.js?v=4"></script>
+  <script src="vendor/matter.min.js?v=8"></script>
+  <script src="sim.js?v=8"></script>
+  <script src="levels.js?v=8"></script>
+  <script src="sound.js?v=8"></script>
+  <script src="art.js?v=8"></script>
+  <script src="scenery.js?v=8"></script>
+  <script src="game.js?v=8"></script>
 </body>
 </html>
